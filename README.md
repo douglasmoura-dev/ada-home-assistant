@@ -28,6 +28,6 @@ Once a tested release is available, add `https://github.com/douglasmoura-dev/ada
 - Gateway credentials are stored in the Home Assistant config entry, like other integration credentials. Protect HA configuration backups.
 - The connector shares approved entity IDs, names, states, units, supported actions, typed capability schemas and selected display readings only. It does not share arbitrary attributes or raw event payloads.
 
-Run local unit tests: `python -m unittest discover -s tests -v`. CI checks syntax and protocol helpers; full HA lifecycle and live server tests are pending.
+Run local tests: `python -m pip install -r requirements-test.txt` then `python -m unittest discover -s tests -v`. CI checks syntax, protocol helpers and mocked gateway behavior; full HA lifecycle and live server tests are pending. See the [distribution checklist](docs/distribution.md).
 
 See [protocol v2](docs/protocol-v2.md). Licensed under MIT.
