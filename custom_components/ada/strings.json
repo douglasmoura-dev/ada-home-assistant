@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to Ada",
-        "description": "Enter your trusted Ada server HTTPS origin and a six-digit pairing code generated in the Ada app. Select only non-sensitive devices; switches can control hazardous equipment.",
+        "description": "Enter your trusted Ada server HTTPS origin and a six-digit pairing code generated in the Ada app. Select only non-sensitive devices; switches can control hazardous equipment. Covers are limited to curtain, blind and shade classes; gates, doors and groups are not authorized.",
         "data": {
           "server": "Ada server HTTPS origin",
           "pairing_code": "Pairing code",
@@ -25,7 +25,7 @@
     "step": {
       "init": {
         "title": "Authorized entities",
-        "description": "Only selected entities will be shared. Do not select sensitive sensors or switches controlling security or hazardous equipment.",
+        "description": "Only selected entities will be shared. Do not select sensitive sensors or switches controlling security or hazardous equipment. Covers are limited to curtain, blind and shade classes; gates, doors and groups are not authorized.",
         "data": {
           "entities": "Authorized entities"
         }

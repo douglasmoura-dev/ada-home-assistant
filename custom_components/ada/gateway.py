@@ -11,7 +11,7 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import callback
 
 from .const import CONF_ENTITIES, CONF_GATEWAY_ID, CONF_SERVER, CONF_TOKEN, PROTOCOL_VERSION
-from .protocol import ACTIONS, entity_allowed, server_origin, validate_command
+from .protocol import capabilities, entity_allowed, readings, safe_attributes, server_origin, validate_command
 
 _LOGGER = logging.getLogger(__name__)
 MAX_FRAME = 65536
@@ -60,9 +60,14 @@ class Gateway:
             if state is None:
                 continue
             domain = entity_id.partition(".")[0]
-            # Never serialize arbitrary HA attributes, credentials or media metadata.
+            if not safe_attributes(domain, state.attributes):
+                continue
+            caps = capabilities(domain, state.attributes)
+            if state.state in ("unknown", "unavailable"):
+                caps = {}
             item = {"entity_id": entity_id, "name": str(state.name)[:128],
-                    "state": str(state.state)[:255], "actions": sorted(ACTIONS.get(domain, set()))}
+                    "state": str(state.state)[:255], "actions": sorted(caps),
+                    "capabilities": caps, "readings": readings(domain, state.attributes)}
             unit = state.attributes.get("unit_of_measurement")
             if isinstance(unit, str):
                 item["unit"] = unit[:32]
@@ -84,11 +89,17 @@ class Gateway:
         request_id = msg.get("id")
         if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
             return {"type": "result", "id": None, "ok": False, "error": "invalid_command"}
+        entity = msg.get("entity_id")
+        if not entity_allowed(entity, self.allowed):
+            return {"type": "result", "id": request_id, "ok": False, "error": "not_authorized"}
+        state = self.hass.states.get(entity)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return {"type": "result", "id": request_id, "ok": False, "error": "unavailable"}
         try:
-            domain, action, entity = validate_command(msg, self.allowed)
+            domain, action, data = validate_command(msg, self.allowed, state.attributes)
         except ValueError as exc:
             return {"type": "result", "id": request_id, "ok": False, "error": str(exc)}
-        fingerprint = (domain, action, entity)
+        fingerprint = (domain, msg["action"], json.dumps(data, sort_keys=True))
         if request_id in self.recent:
             previous, result = self.recent[request_id]
             if previous != fingerprint:
@@ -99,10 +110,10 @@ class Gateway:
         while len(self.recent) > MAX_COMMANDS:
             self.recent.popitem(last=False)
         # Recheck local authorization and entity existence before every invocation.
-        if entity_allowed(entity, self.allowed) and self.hass.states.get(entity) is not None:
+        if entity_allowed(entity, self.allowed) and self.hass.services.has_service(domain, action):
             try:
                 await asyncio.wait_for(self.hass.services.async_call(
-                    domain, action, {"entity_id": entity}, blocking=True), timeout=15)
+                    domain, action, data, blocking=True), timeout=15)
                 result = {"type": "result", "id": request_id, "ok": True}
             except Exception:
                 _LOGGER.warning("Ada command did not complete")

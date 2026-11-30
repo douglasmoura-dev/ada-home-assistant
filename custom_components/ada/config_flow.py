@@ -8,8 +8,8 @@ from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
 
-from .const import CONF_CODE, CONF_ENTITIES, CONF_GATEWAY_ID, CONF_SERVER, CONF_TOKEN, DOMAIN
-from .protocol import DOMAINS, server_origin, validate_entities
+from .const import CONF_CODE, CONF_ENTITIES, CONF_GATEWAY_ID, CONF_SERVER, CONF_TOKEN, DOMAIN, PROTOCOL_VERSION
+from .protocol import DOMAINS, safe_attributes, server_origin, validate_entities
 
 
 def entity_field():
@@ -31,9 +31,9 @@ class AdaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not re.fullmatch(r"[0-9]{6}", code):
                     raise ValueError("invalid code")
                 entities = validate_entities(user_input[CONF_ENTITIES])
-                if any(self.hass.states.get(entity) is None for entity in entities):
+                if any((state := self.hass.states.get(entity)) is None or not safe_attributes(entity.partition(".")[0], state.attributes) for entity in entities):
                     raise ValueError("unknown entity")
-                # One installation per HA instance in protocol v1.
+                # One installation per HA instance in protocol v2.
                 await self.async_set_unique_id("ada-home-gateway")
                 self._abort_if_unique_id_configured()
             except ValueError:
@@ -43,7 +43,7 @@ class AdaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     session = async_get_clientsession(self.hass)
                     async with session.post(
                         origin + "/api/v1/home/pair/redeem",
-                        json={"code": code, "protocol": 1},
+                        json={"code": code, "protocol": PROTOCOL_VERSION},
                         timeout=aiohttp.ClientTimeout(total=15),
                         allow_redirects=False,
                     ) as response:
@@ -86,7 +86,7 @@ class AdaOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             try:
                 entities = validate_entities(user_input[CONF_ENTITIES])
-                if any(self.hass.states.get(entity) is None for entity in entities):
+                if any((state := self.hass.states.get(entity)) is None or not safe_attributes(entity.partition(".")[0], state.attributes) for entity in entities):
                     raise ValueError("unknown entity")
                 return self.async_create_entry(title="", data={CONF_ENTITIES: entities})
             except ValueError:

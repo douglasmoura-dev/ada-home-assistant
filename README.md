@@ -2,7 +2,7 @@
 
 Experimental native custom integration that connects Home Assistant to Ada over an outbound, authenticated TLS WebSocket. No VPN, SSH, port forwarding, or additional daemon required. Only locally selected entities are shared. The Ada backend and its AI are not part of this public repository.
 
-**Status: development preview (0.1.0).** The Ada server must implement [protocol v1](docs/protocol-v1.md) before pairing works. No live end-to-end test or release yet.
+**Status: development preview (0.2.0).** The Ada server must implement [protocol v2](docs/protocol-v2.md) before pairing works. No live end-to-end test or release yet.
 
 ## Install for development
 
@@ -21,13 +21,13 @@ Once a tested release is available, add `https://github.com/douglasmoura-dev/ada
 ## Security and privacy
 
 - TLS certificate verification, no redirects, no inbound listener, no Home Assistant access token sent to Ada.
-- Explicit local allowlist; empty means nothing is shared. Only selected lights, fans, switches, media players and sensors are eligible. Cameras, locks, alarms, covers and scripts are unsupported.
-- Only turn_on and turn_off are accepted for approved actuators; no arbitrary service, service arguments, or wildcard targets. Sensors are read-only.
+- Explicit local allowlist; empty means nothing is shared. Only selected lights, fans, switches, media players, climate devices, curtain/blind/shade covers, vacuums, humidifiers and sensors are eligible. Cameras, locks, alarms, gates, doors, unclassified covers and scripts are unsupported.
+- Only capability-advertised actions with validated typed arguments are accepted; no arbitrary service, additional arguments, or wildcard targets. Sensors are read-only.
 - Review selected devices and sensor states carefully. Never authorize switches that operate locks, alarms, heaters or other hazardous equipment.
 - Ada Server must implement per-home authorization and user confirmation policy before issuing commands. Removing this integration closes the local connection; the server must also revoke the installation's token.
 - Gateway credentials are stored in the Home Assistant config entry, like other integration credentials. Protect HA configuration backups.
-- The connector shares approved entity IDs, names, states, units and supported action labels only. It does not share arbitrary attributes or raw event payloads.
+- The connector shares approved entity IDs, names, states, units, supported actions, typed capability schemas and selected display readings only. It does not share arbitrary attributes or raw event payloads.
 
 Run local unit tests: `python -m unittest discover -s tests -v`. CI checks syntax and protocol helpers; full HA lifecycle and live server tests are pending.
 
-See [protocol v1](docs/protocol-v1.md). Licensed under MIT.
+See [protocol v2](docs/protocol-v2.md). Licensed under MIT.

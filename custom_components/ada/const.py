@@ -5,4 +5,4 @@ CONF_CODE = "pairing_code"
 CONF_ENTITIES = "entities"
 CONF_TOKEN = "gateway_token"
 CONF_GATEWAY_ID = "gateway_id"
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2

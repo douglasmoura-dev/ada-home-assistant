@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Conectar à Ada",
-        "description": "Informe o endereço HTTPS confiável do servidor Ada e o código de seis dígitos gerado no app. Autorize somente dispositivos não sensíveis; tomadas podem controlar equipamentos perigosos.",
+        "description": "Informe o endereço HTTPS confiável do servidor Ada e o código de seis dígitos gerado no app. Autorize somente dispositivos não sensíveis; tomadas podem controlar equipamentos perigosos. Cortinas somente das classes curtain, blind e shade; portões, portas e grupos não são autorizados.",
         "data": {
           "server": "Endereço HTTPS da Ada",
           "pairing_code": "Código de pareamento",
@@ -25,7 +25,7 @@
     "step": {
       "init": {
         "title": "Entidades autorizadas",
-        "description": "Apenas entidades selecionadas serão compartilhadas. Não selecione sensores sensíveis ou tomadas que controlam equipamentos de segurança ou perigosos.",
+        "description": "Apenas entidades selecionadas serão compartilhadas. Não selecione sensores sensíveis ou tomadas que controlam equipamentos de segurança ou perigosos. Cortinas somente das classes curtain, blind e shade; portões, portas e grupos não são autorizados.",
         "data": {
           "entities": "Entidades autorizadas"
         }
