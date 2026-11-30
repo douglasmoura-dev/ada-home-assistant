@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Ada",
+        "description": "Enter your trusted Ada server HTTPS origin and a six-digit pairing code generated in the Ada app. Select only non-sensitive devices; switches can control hazardous equipment.",
+        "data": {
+          "server": "Ada server HTTPS origin",
+          "pairing_code": "Pairing code",
+          "entities": "Authorized entities"
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Check the URL, code and entities.",
+      "pairing_failed": "Pairing rejected or expired.",
+      "cannot_connect": "Could not reach Ada.",
+      "invalid_response": "Invalid pairing response."
+    },
+    "abort": {
+      "already_configured": "Ada is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Authorized entities",
+        "description": "Only selected entities will be shared. Do not select sensitive sensors or switches controlling security or hazardous equipment.",
+        "data": {
+          "entities": "Authorized entities"
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Invalid entity selection."
+    }
+  }
+}

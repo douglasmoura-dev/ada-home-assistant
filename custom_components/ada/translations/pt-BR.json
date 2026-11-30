@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar à Ada",
+        "description": "Informe o endereço HTTPS confiável do servidor Ada e o código de seis dígitos gerado no app. Autorize somente dispositivos não sensíveis; tomadas podem controlar equipamentos perigosos.",
+        "data": {
+          "server": "Endereço HTTPS da Ada",
+          "pairing_code": "Código de pareamento",
+          "entities": "Entidades autorizadas"
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Confira o endereço, código e entidades.",
+      "pairing_failed": "Pareamento rejeitado ou expirado.",
+      "cannot_connect": "Não foi possível conectar à Ada.",
+      "invalid_response": "Resposta de pareamento inválida."
+    },
+    "abort": {
+      "already_configured": "Ada já está configurada."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Entidades autorizadas",
+        "description": "Apenas entidades selecionadas serão compartilhadas. Não selecione sensores sensíveis ou tomadas que controlam equipamentos de segurança ou perigosos.",
+        "data": {
+          "entities": "Entidades autorizadas"
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Seleção de entidades inválida."
+    }
+  }
+}

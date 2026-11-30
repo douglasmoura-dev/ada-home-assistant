@@ -1,0 +1,14 @@
+{
+  "domain": "ada",
+  "name": "Ada Home Assistant",
+  "codeowners": [
+    "@douglasmoura-dev"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/douglasmoura-dev/ada-home-assistant",
+  "issue_tracker": "https://github.com/douglasmoura-dev/ada-home-assistant/issues",
+  "iot_class": "cloud_push",
+  "integration_type": "service",
+  "version": "0.1.0",
+  "requirements": []
+}

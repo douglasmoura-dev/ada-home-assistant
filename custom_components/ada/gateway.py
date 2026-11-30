@@ -1,0 +1,170 @@
+"""Bounded, outbound-only gateway with local command authorization."""
+import asyncio
+from collections import OrderedDict
+import contextlib
+import json
+import logging
+import random
+
+import aiohttp
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import callback
+
+from .const import CONF_ENTITIES, CONF_GATEWAY_ID, CONF_SERVER, CONF_TOKEN, PROTOCOL_VERSION
+from .protocol import ACTIONS, entity_allowed, server_origin, validate_command
+
+_LOGGER = logging.getLogger(__name__)
+MAX_FRAME = 65536
+MAX_COMMANDS = 256
+
+
+class Gateway:
+    def __init__(self, hass, entry):
+        self.hass = hass
+        self.entry = entry
+        self.task = None
+        self.unsubscribe = None
+        self.dirty = asyncio.Event()
+        self.recent = OrderedDict()
+
+    @property
+    def allowed(self):
+        return set(self.entry.options.get(CONF_ENTITIES, []))
+
+    def start(self):
+        @callback
+        def changed(event):
+            if entity_allowed(event.data.get("entity_id"), self.allowed):
+                self.dirty.set()
+        self.unsubscribe = self.hass.bus.async_listen(EVENT_STATE_CHANGED, changed)
+        self.task = self.entry.async_create_background_task(
+            self.hass, self.run(), "ada_gateway")
+
+    async def stop(self):
+        if self.unsubscribe:
+            self.unsubscribe()
+            self.unsubscribe = None
+        if self.task:
+            self.task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.task
+            self.task = None
+
+    def snapshot(self):
+        entities = []
+        allowed = self.allowed
+        for entity_id in sorted(allowed):
+            if not entity_allowed(entity_id, allowed):
+                continue
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                continue
+            domain = entity_id.partition(".")[0]
+            # Never serialize arbitrary HA attributes, credentials or media metadata.
+            item = {"entity_id": entity_id, "name": str(state.name)[:128],
+                    "state": str(state.state)[:255], "actions": sorted(ACTIONS.get(domain, set()))}
+            unit = state.attributes.get("unit_of_measurement")
+            if isinstance(unit, str):
+                item["unit"] = unit[:32]
+            entities.append(item)
+        return {"type": "snapshot", "entities": entities}
+
+    async def publish(self, ws):
+        # Coalesce bursts and periodically send an authoritative full snapshot.
+        while True:
+            self.dirty.clear()
+            await ws.send_json(self.snapshot())
+            try:
+                await asyncio.wait_for(self.dirty.wait(), timeout=60)
+            except asyncio.TimeoutError:
+                pass
+            await asyncio.sleep(0.5)
+
+    async def command(self, msg):
+        request_id = msg.get("id")
+        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+            return {"type": "result", "id": None, "ok": False, "error": "invalid_command"}
+        try:
+            domain, action, entity = validate_command(msg, self.allowed)
+        except ValueError as exc:
+            return {"type": "result", "id": request_id, "ok": False, "error": str(exc)}
+        fingerprint = (domain, action, entity)
+        if request_id in self.recent:
+            previous, result = self.recent[request_id]
+            if previous != fingerprint:
+                return {"type": "result", "id": request_id, "ok": False, "error": "duplicate_id"}
+            return result
+        result = {"type": "result", "id": request_id, "ok": False, "error": "execution_failed"}
+        self.recent[request_id] = (fingerprint, result)
+        while len(self.recent) > MAX_COMMANDS:
+            self.recent.popitem(last=False)
+        # Recheck local authorization and entity existence before every invocation.
+        if entity_allowed(entity, self.allowed) and self.hass.states.get(entity) is not None:
+            try:
+                await asyncio.wait_for(self.hass.services.async_call(
+                    domain, action, {"entity_id": entity}, blocking=True), timeout=15)
+                result = {"type": "result", "id": request_id, "ok": True}
+            except Exception:
+                _LOGGER.warning("Ada command did not complete")
+        self.recent[request_id] = (fingerprint, result)
+        return result
+
+    async def receive(self, ws):
+        async for frame in ws:
+            if frame.type != aiohttp.WSMsgType.TEXT:
+                if frame.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSE):
+                    break
+                continue
+            try:
+                msg = json.loads(frame.data)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(msg, dict):
+                continue
+            if msg.get("type") == "command":
+                await ws.send_json(await self.command(msg))
+
+    async def run(self):
+        delay = 1
+        url = server_origin(self.entry.data[CONF_SERVER]).replace("https://", "wss://", 1)
+        url += "/api/v1/home/gateway"
+        headers = {"Authorization": "Bearer " + self.entry.data[CONF_TOKEN]}
+        while True:
+            try:
+                async def reject_redirect(session, context, params):
+                    raise aiohttp.ClientConnectionError("Gateway redirects are forbidden")
+
+                trace = aiohttp.TraceConfig()
+                trace.on_request_redirect.append(reject_redirect)
+                async with aiohttp.ClientSession(trace_configs=[trace]) as session:
+                    async with asyncio.timeout(20):
+                        ws = await session.ws_connect(
+                            url, headers=headers, heartbeat=30, max_msg_size=MAX_FRAME,
+                            timeout=aiohttp.ClientWSTimeout(ws_close=5))
+                    async with ws:
+                        await ws.send_json({"type": "hello", "protocol": PROTOCOL_VERSION,
+                                            "gateway_id": self.entry.data[CONF_GATEWAY_ID]})
+                        frame = await asyncio.wait_for(ws.receive(), 10)
+                        if frame.type != aiohttp.WSMsgType.TEXT or json.loads(frame.data) != {
+                            "type": "ready", "protocol": PROTOCOL_VERSION
+                        }:
+                            raise ValueError("unsupported protocol")
+                        delay = 1
+                        tasks = [asyncio.create_task(self.publish(ws)), asyncio.create_task(self.receive(ws))]
+                        try:
+                            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                            for task in done:
+                                task.result()
+                        finally:
+                            for task in tasks:
+                                task.cancel()
+                            await asyncio.gather(*tasks, return_exceptions=True)
+            except aiohttp.WSServerHandshakeError as exc:
+                if exc.status in (401, 403):
+                    _LOGGER.warning("Ada gateway authorization revoked; remove and pair again")
+                    return
+                _LOGGER.warning("Ada gateway handshake failed; retrying")
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RecursionError, OSError):
+                _LOGGER.debug("Ada gateway disconnected; retrying")
+            await asyncio.sleep(delay + random.random())
+            delay = min(delay * 2, 60)
