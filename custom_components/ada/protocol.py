@@ -53,73 +53,109 @@ def choices(value):
     return sorted({v for v in value if isinstance(v, str) and 0 < len(v) <= 128})[:50]
 
 
+PERCENT = {"type": "integer", "minimum": 0, "maximum": 100}
+BRIGHTNESS_MODES = {"brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"}
+COLOR_MODES = {"hs", "xy", "rgb", "rgbw", "rgbww"}
+
+
+def feature_flags(attrs):
+    """Real entities report an IntFlag subclass (e.g. ClimateEntityFeature), not a plain int."""
+    f = attrs.get("supported_features", 0)
+    return int(f) if isinstance(f, int) and not isinstance(f, bool) and f >= 0 else 0
+
+
+class Caps:
+    """The typed actions of one entity, built from its attributes and feature bits."""
+
+    def __init__(self, attrs):
+        self.attrs, self.f, self.result = attrs, feature_flags(attrs), {}
+
+    def add(self, action, key=None, schema=None):
+        self.result[action] = {} if key is None else {key: schema}
+
+    def flag(self, bit, action, key=None, schema=None):
+        if self.f & bit:
+            self.add(action, key, schema)
+
+    def flags(self, pairs):
+        for bit, action in pairs:
+            self.flag(bit, action)
+
+    def enum(self, action, key, attr, bit=None):
+        options = choices(self.attrs.get(attr))
+        if options and (bit is None or self.f & bit):
+            self.add(action, key, {"type": "string", "enum": options})
+
+    def bounds(self, action, key, lo_attr, hi_attr, integral=False):
+        lo, hi = self.attrs.get(lo_attr), self.attrs.get(hi_attr)
+        if number(lo) and number(hi) and lo <= hi:
+            self.add(action, key, {"type": "integer" if integral else "number", "minimum": lo, "maximum": hi})
+
+
+def _on_off(c):
+    c.add("turn_on")
+    c.add("turn_off")
+
+
+def _light(c):
+    _on_off(c)
+    modes = set(choices(c.attrs.get("supported_color_modes")))
+    if modes & BRIGHTNESS_MODES:
+        c.add("set_brightness", "brightness_pct", PERCENT)
+    if modes & COLOR_MODES:
+        c.add("set_color", "rgb_color", {"type": "rgb"})
+
+
+def _fan(c):
+    c.flags(((32, "turn_on"), (16, "turn_off")))
+    c.flag(1, "set_percentage", "percentage", PERCENT)
+    c.flag(2, "oscillate", "oscillating", {"type": "boolean"})
+
+
+def _climate(c):
+    c.flags(((256, "turn_on"), (128, "turn_off")))
+    c.enum("set_hvac_mode", "hvac_mode", "hvac_modes")
+    if c.f & 1:
+        c.bounds("set_temperature", "temperature", "min_temp", "max_temp")
+    c.enum("set_fan_mode", "fan_mode", "fan_modes", 8)
+    c.enum("set_swing_mode", "swing_mode", "swing_modes", 32)
+
+
+def _media_player(c):
+    c.flags(((128, "turn_on"), (256, "turn_off"), (16384, "media_play"), (1, "media_pause"), (4096, "media_stop")))
+    c.flag(4, "volume_set", "volume_level", {"type": "number", "minimum": 0, "maximum": 1})
+    c.flag(8, "volume_mute", "is_volume_muted", {"type": "boolean"})
+    c.enum("select_source", "source", "source_list", 2048)
+
+
+def _cover(c):
+    c.flags(((1, "open_cover"), (2, "close_cover"), (8, "stop_cover")))
+    c.flag(4, "set_cover_position", "position", PERCENT)
+
+
+def _vacuum(c):
+    c.flags(((8192, "start"), (4, "pause"), (8, "stop"), (16, "return_to_base")))
+    c.enum("set_fan_speed", "fan_speed", "fan_speed_list", 32)
+
+
+def _humidifier(c):
+    _on_off(c)
+    c.bounds("set_humidity", "humidity", "min_humidity", "max_humidity", True)
+    c.enum("set_mode", "mode", "available_modes", 1)
+
+
+BUILDERS = {"light": _light, "switch": _on_off, "fan": _fan, "climate": _climate, "media_player": _media_player,
+            "cover": _cover, "vacuum": _vacuum, "humidifier": _humidifier}
+
+
 def capabilities(domain, attrs):
     """Expose only explicit, typed actions; feature bits match HA entity enums."""
-    if not safe_attributes(domain, attrs):
+    build = BUILDERS.get(domain)
+    if build is None or not safe_attributes(domain, attrs):
         return {}
-    f = attrs.get("supported_features", 0)
-    f = f if type(f) is int and f >= 0 else 0
-    result = {}
-
-    def add(action, key=None, schema=None):
-        result[action] = {} if key is None else {key: schema}
-
-    def flag(bit, action, key=None, schema=None):
-        if f & bit:
-            add(action, key, schema)
-
-    def enum(action, key, attr, bit=None):
-        options = choices(attrs.get(attr))
-        if options and (bit is None or f & bit):
-            add(action, key, {"type": "string", "enum": options})
-
-    def bounds(action, key, lo, hi, integral=False):
-        if number(lo) and number(hi) and lo <= hi:
-            add(action, key, {"type": "integer" if integral else "number",
-                              "minimum": lo, "maximum": hi})
-
-    percent = {"type": "integer", "minimum": 0, "maximum": 100}
-    if domain in {"light", "switch", "humidifier"}:
-        add("turn_on")
-        add("turn_off")
-    if domain == "light":
-        modes = set(choices(attrs.get("supported_color_modes")))
-        if modes & {"brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"}:
-            add("set_brightness", "brightness_pct", percent)
-        if modes & {"hs", "xy", "rgb", "rgbw", "rgbww"}:
-            add("set_color", "rgb_color", {"type": "rgb"})
-    elif domain == "fan":
-        flag(32, "turn_on")
-        flag(16, "turn_off")
-        flag(1, "set_percentage", "percentage", percent)
-        flag(2, "oscillate", "oscillating", {"type": "boolean"})
-    elif domain == "climate":
-        flag(256, "turn_on")
-        flag(128, "turn_off")
-        enum("set_hvac_mode", "hvac_mode", "hvac_modes")
-        if f & 1:
-            bounds("set_temperature", "temperature", attrs.get("min_temp"), attrs.get("max_temp"))
-        enum("set_fan_mode", "fan_mode", "fan_modes", 8)
-        enum("set_swing_mode", "swing_mode", "swing_modes", 32)
-    elif domain == "media_player":
-        for bit, action in ((128, "turn_on"), (256, "turn_off"), (16384, "media_play"),
-                            (1, "media_pause"), (4096, "media_stop")):
-            flag(bit, action)
-        flag(4, "volume_set", "volume_level", {"type": "number", "minimum": 0, "maximum": 1})
-        flag(8, "volume_mute", "is_volume_muted", {"type": "boolean"})
-        enum("select_source", "source", "source_list", 2048)
-    elif domain == "cover":
-        for bit, action in ((1, "open_cover"), (2, "close_cover"), (8, "stop_cover")):
-            flag(bit, action)
-        flag(4, "set_cover_position", "position", percent)
-    elif domain == "vacuum":
-        for bit, action in ((8192, "start"), (4, "pause"), (8, "stop"), (16, "return_to_base")):
-            flag(bit, action)
-        enum("set_fan_speed", "fan_speed", "fan_speed_list", 32)
-    elif domain == "humidifier":
-        bounds("set_humidity", "humidity", attrs.get("min_humidity"), attrs.get("max_humidity"), True)
-        enum("set_mode", "mode", "available_modes", 1)
-    return result
+    c = Caps(attrs)
+    build(c)
+    return c.result
 
 
 def valid_value(value, schema):
