@@ -64,8 +64,11 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hidden", json.dumps(snapshot))
         self.entry.options["entities"] = ["light.room"]
         self.assertEqual([e["entity_id"] for e in self.gateway.snapshot()["entities"]], ["light.room"])
+        self.entry.options["entities"] = []  # no limit: exactly what is switched on, and still never the gate
+        self.assertEqual({e["entity_id"] for e in self.gateway.snapshot()["entities"]}, {"light.room", "climate.ac"})
         self.gateway.shared = set()
         self.assertEqual(self.gateway.snapshot()["entities"], [])
+        self.assertFalse(any(e["shared"] for e in self.gateway.catalog()["entities"]))
 
     async def test_command_and_deduplication(self):
         command = self.command()
