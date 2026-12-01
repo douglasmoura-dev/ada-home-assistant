@@ -58,7 +58,8 @@ def capabilities(domain, attrs):
     if not safe_attributes(domain, attrs):
         return {}
     f = attrs.get("supported_features", 0)
-    f = f if type(f) is int and f >= 0 else 0
+    # Real entities report an IntFlag subclass (e.g. ClimateEntityFeature), not a plain int.
+    f = int(f) if isinstance(f, int) and not isinstance(f, bool) and f >= 0 else 0
     result = {}
 
     def add(action, key=None, schema=None):

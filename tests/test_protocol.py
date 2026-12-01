@@ -16,6 +16,19 @@ class ProtocolTests(unittest.TestCase):
         msg.update(extra)
         return p.validate_command(msg, {entity} if allowed is None else allowed, attrs or {})
 
+    def test_real_feature_flags(self):
+        """Home Assistant reports supported_features as an IntFlag subclass; v0.2.0 compared type() with int and announced nothing."""
+        from enum import IntFlag
+
+        class ClimateEntityFeature(IntFlag):
+            TARGET_TEMPERATURE = 1
+            TURN_OFF = 128
+            TURN_ON = 256
+
+        attrs = {"supported_features": ClimateEntityFeature(1 | 128 | 256), "min_temp": 16, "max_temp": 30}
+        self.assertEqual(sorted(p.capabilities("climate", attrs)), ["set_temperature", "turn_off", "turn_on"])
+        self.assertEqual(p.capabilities("fan", {"supported_features": True}), {})
+
     def test_origin(self):
         self.assertEqual(p.server_origin("https://ada.example/"), "https://ada.example")
         for v in ("http://ada.example", "https://x/a", "https://user@x", "https://x:8123", "https://x?q=1"):

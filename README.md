@@ -2,7 +2,9 @@
 
 Experimental native custom integration that connects Home Assistant to Ada over an outbound, authenticated TLS WebSocket. No VPN, SSH, port forwarding, or additional daemon required. Only locally selected entities are shared. The Ada backend and its AI are not part of this public repository.
 
-**Status: development preview (0.2.0).** The Ada server must implement [protocol v2](docs/protocol-v2.md) before pairing works. No live end-to-end test or release yet.
+**Status: preview (0.2.1).** Ada Server implements [protocol v2](docs/protocol-v2.md). Validated end to end against a real Home Assistant 2025.10.4 and the Ada server over TLS (pairing, expired and reused codes, discovery, lights, switch, fan, climate, media players, curtain, vacuum, humidifier, read-only sensors, blocked actions, allowlist changes, reconnection after a server restart and revocation). Final hardware validation on a Raspberry Pi is pending.
+
+0.2.1 fixes capability discovery on real installations: Home Assistant reports `supported_features` as an `IntFlag`, which 0.2.0 ignored, so fans, climate, media players, covers and vacuums announced almost no actions.
 
 ## Install for development
 
