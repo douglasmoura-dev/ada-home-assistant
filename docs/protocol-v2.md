@@ -12,6 +12,18 @@ Example:
 
 Schemas: empty object = no params. Each action may declare one required key with type integer, number (inclusive min/max), string (enum), boolean, or rgb (three integers 0–255). Numeric values reject booleans and non-finite values. Temperature uses the HA entity's native displayed unit and bounds; server must respect HA configuration and not assume Celsius. No arbitrary attributes or raw service payloads.
 
+## Device list and choosing in Ada (0.3.0)
+
+The integration sends the devices it may offer, names only, whenever the list changes (and on every connection):
+
+    {"type":"catalog","entities":[{"entity_id":"light.kitchen","name":"Kitchen","shared":false}]}
+
+Offered means: an allowed domain, safe attributes (no groups, only curtain/blind/shade covers) and inside the optional limit set in Home Assistant (empty = no limit). At most 500, controllable devices before read-only sensors. Ada switches a device on or off with:
+
+    {"type":"share","id":"unique-request-id","entity_id":"light.kitchen","shared":true}
+
+The integration decides again (`unknown_device` when not offered, `too_many` above 200 shared, `save_failed` when the choice cannot be stored), stores the choice, sends the new `catalog` and `snapshot`, then the `result`. The snapshot is what is shared; commands are accepted only for shared devices still inside the limit.
+
 ## Command
 
     {"type":"command","id":"unique-request-id","entity_id":"climate.bedroom","action":"set_temperature","params":{"temperature":22}}

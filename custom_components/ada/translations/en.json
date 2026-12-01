@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Connect to Ada",
-        "description": "Enter your trusted Ada server HTTPS origin and a six-digit pairing code generated in the Ada app. Select only non-sensitive devices; switches can control hazardous equipment. Covers are limited to curtain, blind and shade classes; gates, doors and groups are not authorized.",
+        "description": "Enter your trusted Ada server HTTPS origin and the six-digit pairing code generated in the Ada app. You choose the devices in the Ada app. Optionally limit here which devices Ada may offer; leave it empty to offer every device that passes the safety rules (locks, alarms, cameras, gates, doors and groups are never offered). Switches can control hazardous equipment: limit them here if needed.",
         "data": {
           "server": "Ada server HTTPS origin",
           "pairing_code": "Pairing code",
-          "entities": "Authorized entities"
+          "entities": "Limit to these devices (optional)"
         }
       }
     },
@@ -24,10 +24,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Authorized entities",
-        "description": "Only selected entities will be shared. Do not select sensitive sensors or switches controlling security or hazardous equipment. Covers are limited to curtain, blind and shade classes; gates, doors and groups are not authorized.",
+        "title": "Devices Ada may offer",
+        "description": "You choose the devices in the Ada app. This list is an upper bound: when it is empty, Ada may offer every device that passes the safety rules (locks, alarms, cameras, gates, doors and groups are never offered). Switches can control hazardous equipment: limit them here if needed.",
         "data": {
-          "entities": "Authorized entities"
+          "entities": "Limit to these devices (optional)"
         }
       }
     },

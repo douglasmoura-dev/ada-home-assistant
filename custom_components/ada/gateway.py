@@ -11,25 +11,73 @@ from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import callback
 
 from .const import CONF_ENTITIES, CONF_GATEWAY_ID, CONF_SERVER, CONF_TOKEN, PROTOCOL_VERSION
-from .protocol import capabilities, entity_allowed, readings, safe_attributes, server_origin, validate_command
+from .protocol import (ENTITY_ID, DOMAINS, MAX_ENTITIES, capabilities, entity_allowed, readings, safe_attributes,
+                       server_origin, validate_command)
 
 _LOGGER = logging.getLogger(__name__)
 MAX_FRAME = 65536
 MAX_COMMANDS = 256
+MAX_CATALOG = 500
 
 
 class Gateway:
-    def __init__(self, hass, entry):
+    def __init__(self, hass, entry, shared=None, save=None):
         self.hass = hass
         self.entry = entry
+        # What the person switched on in the Ada app; before the first choice, the list picked in Home Assistant.
+        self.shared = set(entry.options.get(CONF_ENTITIES, []) if shared is None else shared)
+        self.save = save
+        self.sent_catalog = None
         self.task = None
         self.unsubscribe = None
         self.dirty = asyncio.Event()
         self.recent = OrderedDict()
 
     @property
-    def allowed(self):
+    def limit(self):
+        """The upper bound set in Home Assistant; empty offers every device that passes the local safety rules."""
         return set(self.entry.options.get(CONF_ENTITIES, []))
+
+    def offered(self, entity_id):
+        limit = self.limit
+        if (not isinstance(entity_id, str) or ENTITY_ID.fullmatch(entity_id) is None
+                or entity_id.partition(".")[0] not in DOMAINS or (limit and entity_id not in limit)):
+            return False
+        state = self.hass.states.get(entity_id)
+        return state is not None and safe_attributes(entity_id.partition(".")[0], state.attributes)
+
+    @property
+    def allowed(self):
+        return {entity_id for entity_id in self.shared if self.offered(entity_id)}
+
+    def catalog(self):
+        """Every device the person may switch on in the Ada app: names only, never states or attributes of what is not shared."""
+        # In a very large house, things Ada can control come before read-only sensors when the list is cut.
+        ids = sorted((e for e in self.hass.states.async_entity_ids() if self.offered(e)),
+                     key=lambda e: (e.partition(".")[0] in ("sensor", "binary_sensor"), e))[:MAX_CATALOG]
+        return {"type": "catalog", "entities": [
+            {"entity_id": e, "name": str(self.hass.states.get(e).name)[:128], "shared": e in self.shared} for e in ids]}
+
+    async def share(self, msg):
+        """Switch one offered device on or off from the Ada app; the local rules decide again."""
+        request_id = msg.get("id")
+        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128 or not isinstance(msg.get("shared"), bool):
+            return {"type": "result", "id": request_id if isinstance(request_id, str) else None, "ok": False, "error": "invalid_command"}
+        entity = msg.get("entity_id")
+        if not self.offered(entity):
+            return {"type": "result", "id": request_id, "ok": False, "error": "unknown_device"}
+        if msg["shared"] and entity not in self.shared and len(self.allowed) >= MAX_ENTITIES:
+            return {"type": "result", "id": request_id, "ok": False, "error": "too_many"}
+        shared = (self.shared | {entity}) if msg["shared"] else (self.shared - {entity})
+        try:
+            if self.save:
+                await self.save(sorted(shared))
+        except Exception:  # the choice must survive a restart; if it cannot be stored, nothing changes
+            _LOGGER.warning("Ada could not store the shared devices")
+            return {"type": "result", "id": request_id, "ok": False, "error": "save_failed"}
+        self.shared = shared
+        self.dirty.set()
+        return {"type": "result", "id": request_id, "ok": True}
 
     def start(self):
         @callback
@@ -53,7 +101,7 @@ class Gateway:
     def snapshot(self):
         entities = []
         allowed = self.allowed
-        for entity_id in sorted(allowed):
+        for entity_id in sorted(allowed)[:MAX_ENTITIES]:
             if not entity_allowed(entity_id, allowed):
                 continue
             state = self.hass.states.get(entity_id)
@@ -76,8 +124,13 @@ class Gateway:
 
     async def publish(self, ws):
         # Coalesce bursts and periodically send an authoritative full snapshot.
+        self.sent_catalog = None
         while True:
             self.dirty.clear()
+            catalog = self.catalog()
+            if catalog != self.sent_catalog:
+                await ws.send_json(catalog)
+                self.sent_catalog = catalog
             await ws.send_json(self.snapshot())
             try:
                 await asyncio.wait_for(self.dirty.wait(), timeout=60)
@@ -134,6 +187,13 @@ class Gateway:
                 continue
             if msg.get("type") == "command":
                 await ws.send_json(await self.command(msg))
+            elif msg.get("type") == "share":
+                result = await self.share(msg)
+                if result["ok"]:  # the new list and snapshot go before the answer, so Ada shows them as soon as it reads the answer
+                    self.sent_catalog = self.catalog()
+                    await ws.send_json(self.sent_catalog)
+                    await ws.send_json(self.snapshot())
+                await ws.send_json(result)
 
     async def run(self):
         delay = 1
