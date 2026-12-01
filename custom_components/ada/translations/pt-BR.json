@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Conectar à Ada",
-        "description": "Informe o endereço HTTPS confiável do servidor Ada e o código de seis dígitos gerado no app. Autorize somente dispositivos não sensíveis; tomadas podem controlar equipamentos perigosos. Cortinas somente das classes curtain, blind e shade; portões, portas e grupos não são autorizados.",
+        "description": "Informe o endereço HTTPS confiável da Ada e o código de seis dígitos gerado no app. Os aparelhos você escolhe no app da Ada. Se quiser, limite aqui quais aparelhos a Ada pode oferecer; vazio oferece todos os que passam nas regras de segurança (fechaduras, alarmes, câmeras, portões, portas e grupos nunca aparecem). Tomadas podem controlar equipamentos perigosos: limite-as aqui se precisar.",
         "data": {
           "server": "Endereço HTTPS da Ada",
           "pairing_code": "Código de pareamento",
-          "entities": "Entidades autorizadas"
+          "entities": "Limitar a estes aparelhos (opcional)"
         }
       }
     },
@@ -24,10 +24,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Entidades autorizadas",
-        "description": "Apenas entidades selecionadas serão compartilhadas. Não selecione sensores sensíveis ou tomadas que controlam equipamentos de segurança ou perigosos. Cortinas somente das classes curtain, blind e shade; portões, portas e grupos não são autorizados.",
+        "title": "Aparelhos que a Ada pode oferecer",
+        "description": "Os aparelhos você escolhe no app da Ada. Esta lista é um limite: vazia, a Ada pode oferecer todos os aparelhos que passam nas regras de segurança (fechaduras, alarmes, câmeras, portões, portas e grupos nunca aparecem). Tomadas podem controlar equipamentos perigosos: limite-as aqui se precisar.",
         "data": {
-          "entities": "Entidades autorizadas"
+          "entities": "Limitar a estes aparelhos (opcional)"
         }
       }
     },
