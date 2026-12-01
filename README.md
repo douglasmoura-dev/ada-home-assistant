@@ -20,6 +20,10 @@ For Home Assistant Container, copy to the mounted configuration directory (often
 
 Once a tested release is available, add `https://github.com/douglasmoura-dev/ada-home-assistant` as a custom repository in the Integration category. Install, restart, and add the integration as above. The repository is not yet in the default catalog; listing requires separate submission and acceptance.
 
+## Icon
+
+Home Assistant and HACS load integration icons from https://brands.home-assistant.io, not from this repository. The Ada images are in `brand/` (`icon.png` 256 px, `icon@2x.png` 512 px, `logo.png`, `logo@2x.png`, square, transparent). To show them, open a pull request to https://github.com/home-assistant/brands adding these four files under `custom_integrations/ada/`. After it merges, the icon appears in Home Assistant and HACS without changing the integration.
+
 ## Security and privacy
 
 - TLS certificate verification, no redirects, no inbound listener, no Home Assistant access token sent to Ada.
